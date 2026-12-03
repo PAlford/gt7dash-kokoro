@@ -62,6 +62,28 @@ See [docs/kokoro/README.md](docs/kokoro/README.md) and
      -v gt7-data:/data gt7dash-kokoro:latest
    ```
 
+   **Telemetry ports.** The dashboard listens on UDP 33740 and replies out UDP 33739,
+   both to the PlayStation. `-p 33740:33740/udp` forwards the inbound port, but UDP
+   port-mapping is not a broadcast medium — for auto-discovery the PS5 must be reachable
+   on the local network. If it doesn't connect, either:
+
+   - set `GT7_PS_IP=<playstation ip>` (compose/run `-e`) so the heartbeat is targeted; or
+   - run the container with `--network host` (like the Kokoro container), which is the
+     reliable option for UDP auto-discovery on Linux — with host networking you do NOT
+     use `-p` and you must open 33739/33740/udp + 8000/tcp on the host firewall.
+
+   On Linux, if your firewall runs, open the ports (e.g. ufw):
+
+   ```
+   sudo ufw allow 33739:33740/udp
+   sudo ufw allow 8000/tcp
+   ```
+
+   firewalld equivalent:
+   `sudo firewall-cmd --permanent --add-port=33739-33740/udp --add-port=8000/tcp && sudo firewall-cmd --reload`.
+   (The dashboard-only port needs 8000/tcp for phones/tablets; UDP 33740 is inbound to
+   the container, and 33739 is the heartbeat the container sends out.)
+
    A build-time `VITE_KOKORO_URL` is baked into the frontend bundle; leave it unset
    and configure the per-device URL field in the dashboard instead (recommended —
    no rebuild).
