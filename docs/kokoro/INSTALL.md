@@ -4,9 +4,7 @@ Audience: the person running this on their own host.
 
 ## What you need
 
-- Node.js + npm (for the frontend build)
-- Python 3.12+ with pip (for the backend)
-- Docker or Podman (for the Kokoro container)
+- Docker or Podman (the dashboard image bundles Node/npm and Python — nothing else needed)
 
 ## 1. Run the Kokoro container
 
@@ -28,29 +26,35 @@ curl -s http://127.0.0.1:8880/health
 
 Docker equivalent: `docker run --name kokoro-tts -d -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu:latest`
 
-## 2. Clone and build the fork
+## 2. Build the dashboard image (no host Node/npm required)
 
 ```
 git clone https://github.com/PAlford/gt7dash-kokoro.git
 cd gt7dash-kokoro
-cd frontend
-npm ci
-npm run build
-cd ..
-cd backend
-pip install -e .
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+podman build -t gt7dash-kokoro:latest .
 ```
 
-(In fish, run each command on its own line — `cd x && cmd` line-chains are a POSIX-shell
-idiom.)
+(With Docker: `docker build -t gt7dash-kokoro:latest .`)
 
-Alternatively, use the upstream Docker Compose quick start and build the image from
-the fork.
+The frontend build happens inside the image — no host Node/npm needed.
 
-## 3. Configure the feature
+## 3. Start the dashboard
 
-- Open `/engineer` (or Settings › Race Engineer).
+```
+podman run -d --name gt7-datalogger -p 8000:8000 -p 33740:33740/udp \
+  -v gt7-data:/data gt7dash-kokoro:latest
+```
+
+(Or `docker compose up --build` from the upstream reference.)
+
+No container tooling? Build from source instead: you need Node.js/npm and Python
+3.12+ with pip, then `cd frontend && npm ci && npm run build && cd ..` and
+`cd backend && pip install -e . && uvicorn app.main:app --host 0.0.0.0 --port 8000`
+(bash/sh only; in fish, run one command per line).
+
+## 4. Configure the feature
+
+- Open `http://<host-ip>:8000/engineer` (or Settings › Race Engineer).
 - TTS provider → **Kokoro (local)**
 - Kokoro voice → `bf_emma` (default)
 - Kokoro server URL → leave blank if the browser and the container are on the same

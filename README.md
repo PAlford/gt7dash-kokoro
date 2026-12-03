@@ -41,29 +41,40 @@ See [docs/kokoro/README.md](docs/kokoro/README.md) and
    Verify: `curl -s http://127.0.0.1:8880/health` → `{"status":"healthy"}`.
    (`docker run` works too — drop the podman-specific flags and add `-p 8880:8880`.)
 
-2. **Clone the fork and build** — you need Node.js/npm and Python 3.12+ on PATH.
-   The commands below assume a POSIX shell (bash/sh); in fish run them one at a
-   time, not on one line:
+2. **Clone the fork and build the dashboard image** — the frontend build runs inside
+   the image (Node is the builder stage), so you only need Podman/Docker on your host,
+   not Node/npm:
 
    ```
    git clone https://github.com/PAlford/gt7dash-kokoro.git
    cd gt7dash-kokoro
-   cd frontend
-   npm ci
-   npm run build
-   cd ..
-   cd backend
-   pip install -e .
-   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   podman build -t gt7dash-kokoro:latest .
    ```
 
-   If `npm` or `pip` is missing, install it first (e.g. `node` + `npm` from your
-   package manager, and Python 3.12+ with pip) — the frontend build requires both.
-   You can also use the upstream Docker Compose quick start
-   ([upstream reference](#quick-start-docker)) instead of the native steps.
+   (With Docker: `docker build -t gt7dash-kokoro:latest .`)
 
-   A build-time `VITE_KOKORO_URL` is optional; the per-device URL field in the
-   dashboard wins and is recommended.
+   The image is already a fully self-contained app — it serves both the SPA and the
+   API — so `podman run` it (or `docker compose up` from the upstream reference),
+   e.g.:
+
+   ```
+   podman run -d --name gt7-datalogger -p 8000:8000 -p 33740:33740/udp \
+     -v gt7-data:/data gt7dash-kokoro:latest
+   ```
+
+   A build-time `VITE_KOKORO_URL` is baked into the frontend bundle; leave it unset
+   and configure the per-device URL field in the dashboard instead (recommended —
+   no rebuild).
+
+   **No container tooling?** Build from source instead: you need Node.js/npm and
+   Python 3.12+ with pip, then
+
+   ```
+   cd frontend && npm ci && npm run build && cd ..
+   cd backend && pip install -e . && uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+
+   (bash/sh only — fish needs one command per line.)
 
 3. **Open the dashboard and configure the feature**:
 

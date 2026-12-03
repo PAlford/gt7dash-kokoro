@@ -37,6 +37,10 @@ podman run --name kokoro-tts -d --network host \
   ghcr.io/remsky/kokoro-fastapi-gpu:latest
 ```
 
+(No `-p` flag: port mapping does not apply to `--network host`. For GPU support
+add `--device=nvidia.com/gpu=all` and `--security-opt=label=disable`.
+Docker equivalent: `docker run --name kokoro-tts -d -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu:latest`.)
+
 (`docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu:latest` works too.)
 
 Verify: `curl -s http://127.0.0.1:8880/health` → `{"status":"healthy"}`.
