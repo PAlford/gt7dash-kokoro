@@ -30,28 +30,37 @@ See [docs/kokoro/README.md](docs/kokoro/README.md) and
 1. **Run the Kokoro container** (self-hosted, official image):
 
    ```
-   podman run --name kokoro-tts -d -p 8880:8880 \
-     --network host ghcr.io/remsky/kokoro-fastapi-gpu:latest
+   podman run --name kokoro-tts -d --network host \
+     ghcr.io/remsky/kokoro-fastapi-gpu:latest
    ```
 
-   Verify: `curl -s http://127.0.0.1:8880/health` → `{"status":"healthy"}`.
-   (`docker run` works too; nothing is host-specific.)
+   `--network host` is what makes the port reachable on 8880; there is no `-p`
+   flag because port mapping doesn't apply to host-network mode. For GPU support
+   add `--device=nvidia.com/gpu=all` and `--security-opt=label=disable`.
 
-2. **Clone the fork** and build:
+   Verify: `curl -s http://127.0.0.1:8880/health` → `{"status":"healthy"}`.
+   (`docker run` works too — drop the podman-specific flags and add `-p 8880:8880`.)
+
+2. **Clone the fork and build** — you need Node.js/npm and Python 3.12+ on PATH.
+   The commands below assume a POSIX shell (bash/sh); in fish run them one at a
+   time, not on one line:
 
    ```
    git clone https://github.com/PAlford/gt7dash-kokoro.git
    cd gt7dash-kokoro
+   cd frontend
+   npm ci
+   npm run build
+   cd ..
+   cd backend
+   pip install -e .
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
    ```
 
-   Then use the upstream quick start (Docker Compose — see
-   [upstream reference](#quick-start-docker)) or build the frontend + run the backend
-   natively:
-
-   ```
-   cd frontend && npm ci && npm run build && cd ..
-   cd backend && pip install -e . && uvicorn app.main:app --host 0.0.0.0 --port 8000
-   ```
+   If `npm` or `pip` is missing, install it first (e.g. `node` + `npm` from your
+   package manager, and Python 3.12+ with pip) — the frontend build requires both.
+   You can also use the upstream Docker Compose quick start
+   ([upstream reference](#quick-start-docker)) instead of the native steps.
 
    A build-time `VITE_KOKORO_URL` is optional; the per-device URL field in the
    dashboard wins and is recommended.

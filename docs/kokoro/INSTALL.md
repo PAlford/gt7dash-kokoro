@@ -2,121 +2,73 @@
 
 Audience: the person running this on their own host.
 
-## Folders
+## What you need
+
+- Node.js + npm (for the frontend build)
+- Python 3.12+ with pip (for the backend)
+- Docker or Podman (for the Kokoro container)
+
+## 1. Run the Kokoro container
 
 ```
-~/podman/kokoro/          # Kokoro container stack (your host)
-  kokoro-tts              # running container, port 8880
-~/podman/gt7dash/         # GT7 dash clone (your host)
-  gt7dash-kokoro/         # git repo (fork, branch feature/kokoro-tts)
-    Dockerfile
-    docker-compose.yml
-    frontend/
-    backend/
+podman run --name kokoro-tts -d --network host \
+  ghcr.io/remsky/kokoro-fastapi-gpu:latest
 ```
 
-## Files (the ones you must use)
+`--network host` makes the container reachable on `8880` directly; port mapping
+(`-p`) is not used in host-network mode. For GPU support add
+`--device=nvidia.com/gpu=all` and `--security-opt=label=disable`.
 
-Frontend changes:
+Verify:
 
-- `frontend/src/lib/speech.ts` — `QueueHooks.voiceFor?` (optional)
-- `frontend/src/lib/kokoro.ts` — NEW: `kokoroUrl()`, `pingKokoro()`, `speakKokoroTest()`
-- `frontend/src/lib/kokoroQueue.ts` — NEW: `KokoroQueue` (consumes `voiceFor`)
-- `frontend/src/store/engineer.ts` — `ttsProvider`, `kokoroVoice`, `kokoroServerUrl`,
-  `kokoroAvailable`, `setTtsProvider`, `setKokoroVoice`, `setKokoroServerUrl`,
-  `setKokoroAvailable`, `probeKokoro()`, provider-branching in `testVoice` / `replay` /
-  `enableVoice`; both queues in one store
-- `frontend/src/components/RaceEngineerPanel.tsx` — provider toggle, voice selector,
-  URL field, reachability warning, auto-probe on switch
-- `frontend/src/views/EngineerView.tsx` — same controls on `/engineer`
-- `frontend/src/i18n/locales/{en,es,pt-BR,ja}.json` — new `engineer.kokoro*` keys
-- `frontend/src/vite-env.d.ts` — NEW: `ImportMetaEnv` typing for `VITE_KOKORO_URL`
+```
+curl -s http://127.0.0.1:8880/health
+# {"status":"healthy"}
+```
 
-Backend changes: **none**. No new npm dependencies.
+Docker equivalent: `docker run --name kokoro-tts -d -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu:latest`
 
-## Install / run
+## 2. Clone and build the fork
 
-1. **Container**
+```
+git clone https://github.com/PAlford/gt7dash-kokoro.git
+cd gt7dash-kokoro
+cd frontend
+npm ci
+npm run build
+cd ..
+cd backend
+pip install -e .
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
 
-   ```
-   curl -s http://127.0.0.1:8880/health
-   # {"status":"healthy"}
-   ```
+(In fish, run each command on its own line — `cd x && cmd` line-chains are a POSIX-shell
+idiom.)
 
-   If not running:
+Alternatively, use the upstream Docker Compose quick start and build the image from
+the fork.
 
-   ```
-   podman pull ghcr.io/remsky/kokoro-fastapi-gpu:latest
-   podman run --name kokoro-tts -d -p 8880:8880 --network host \
-     ghcr.io/remsky/kokoro-fastapi-gpu:latest
-   ```
+## 3. Configure the feature
 
-   This is the official Kokoro image from the Kokoro authors. See the link in the
-   README for more.
+- Open `/engineer` (or Settings › Race Engineer).
+- TTS provider → **Kokoro (local)**
+- Kokoro voice → `bf_emma` (default)
+- Kokoro server URL → leave blank if the browser and the container are on the same
+  host; otherwise `http://<host-ip>:8880` (the browser, not the server, resolves this).
+- **Test voice** to confirm the container is reached.
 
-2. **Clone / update the fork**
-
-   ```
-   cd ~/podman/gt7dash
-   git clone https://github.com/<your-fork>/gt7dash-kokoro.git   # one-time
-   cd gt7dash-kokoro
-   git checkout feature/kokoro-tts
-   git pull
-   ```
-
-3. **Build the frontend** (smoke test)
-
-   ```
-   cd frontend && npm ci && npm run build && cd ..
-   ```
-
-   Expected: `frontend/dist/` produced, no errors.
-
-4. **Build the image from the fork**
-
-   ```
-   podman build -t gt7dash-kokoro:kokoro .
-   ```
-
-   `VITE_KOKORO_URL` is build-time — leave unset for the default
-   `http://127.0.0.1:8880`, which is correct when the browser runs on the same host
-   as the container. If the browser is on another machine, either:
-
-   - build with `podman build --build-arg VITE_KOKORO_URL=http://<host-ip>:8880 -t gt7dash-kokoro:kokoro .`, or
-   - leave it unset and type the URL in the dashboard's per-device field
-     (recommended — no rebuild).
-
-   The per-device URL field in the dashboard wins over the build-time variable at
-   runtime.
-
-5. **Start the dashboard** — point your start script at the forked image (or `docker
-   compose` with `gt7dash-kokoro:kokoro`), then:
-
-   ```
-   podman rm -f gt7dash
-   # re-run your start script
-   ```
-
-6. **Open the dashboard** at `http://<host-ip>:1337` → `/engineer` (or
-   Settings › Race Engineer):
-
-   - TTS provider → **Kokoro (local)**
-   - Kokoro voice → `bf_emma` (or another in the list)
-   - Kokoro server URL → leave blank if the dashboard and the container are on the
-     same host, or type `http://<host-ip>:8880` for remote browsers
-   - Status row should show Kokoro connected
-   - **Test voice** to confirm
+The per-device URL field wins over the build-time `VITE_KOKORO_URL` env var.
 
 ## Rollback
 
 Set the provider back to **Browser** in the panel (persists to localStorage), or
-return the image to the upstream one.
+return the dashboard container to the upstream image.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Panel shows "Kokoro unavailable" | `kokoro-tts` not running or wrong URL | `curl -s http://127.0.0.1:8880/health`; re-check the URL field |
+| Panel shows "Kokoro unavailable" | Container not running or wrong URL | `curl -s http://127.0.0.1:8880/health`; re-check the URL field |
 | Browser says "speak test" fails | Wrong `ttsProvider` in localStorage | Toggle provider in panel; it re-probes |
-| Voice sounds wrong regardless of selector | Old build inlined a stale `VITE_KOKORO_URL` | Rebuild or leave the URL field empty |
-| `401` / `CORS` error in console | Browser running on a different host | Use `http://<host-ip>:8880` in the URL field |
+| Voice sounds wrong regardless of selector | Stale build inlined a stale `VITE_KOKORO_URL` | Rebuild or leave the URL field empty |
+| `401` / `CORS` error in console | Browser on a different host | Use `http://<host-ip>:8880` in the URL field |
