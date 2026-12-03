@@ -1,7 +1,13 @@
 # Changelog
 
-Notable changes to GT7 Datalogger. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Notable changes to **GT7Dash-Kokoro**, the Kokoro fork of GT7 Datalogger. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## GT7Dash-Kokoro — fork-only changes
+
+The Kokoro addition below is the only fork-specific entry. Everything else in this
+file is upstream GT7 Datalogger history, kept unchanged (see the
+[upstream reference](#upstream-gt7-datalogger-changelog) below).
 
 ## [Unreleased]
 
@@ -18,6 +24,10 @@ Notable changes to GT7 Datalogger. The format follows
   enable/test/replay paths all branch on the selected provider. The browser remains
   the default and is unchanged. See [docs/kokoro/README.md](docs/kokoro/README.md)
   and [docs/kokoro/INSTALL.md](docs/kokoro/INSTALL.md).
+
+## Upstream GT7 Datalogger changelog
+
+## [Unreleased] - upstream
 
 ### Changed
 
