@@ -7,6 +7,7 @@ import { useLanguage, useT } from "@/i18n";
 import { LANGUAGES, languageName, speechTag, type Language } from "@/i18n/languages";
 import { calloutExample, CALLOUT_CATALOG } from "@/lib/calloutCatalog";
 import { onVoicesChanged, voicesFor } from "@/lib/speech";
+import { KOKORO_VOICES, type KokoroVoice } from "@/lib/kokoro";
 import {
   CALLOUT_CATEGORIES,
   VERBOSITY_CATEGORIES,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/types";
 import {
   clientId,
+  probeKokoro,
   spokenLanguage,
   useCalloutWording,
   useEngineer,
@@ -116,6 +118,9 @@ export function RaceEngineerPanel({
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => onVoicesChanged(setVoices), []);
+  useEffect(() => {
+    if (s.ttsProvider === "kokoro") void probeKokoro();
+  }, [s.ttsProvider]);
 
   const isSpeaker = s.activeClientId !== "" && s.activeClientId === clientId();
   // The server's own verbosity/category setting is a ceiling: it decides what
@@ -190,6 +195,53 @@ export function RaceEngineerPanel({
       <CalloutLanguageRow compact />
       <VoiceLanguageNotice voices={voices} language={language} />
 
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.ttsProvider")}</span>
+          <select
+            className="w-full rounded-[5px] border border-edge bg-panel-2 px-2.5 py-2 text-xs text-ink-soft focus:border-accent focus:outline-none"
+            value={s.ttsProvider}
+            onChange={(e) => s.setTtsProvider(e.target.value as "browser" | "kokoro")}
+          >
+            <option value="browser">{t("engineer.ttsProviderBrowser")}</option>
+            <option value="kokoro">{t("engineer.ttsProviderKokoro")}</option>
+          </select>
+        </label>
+        {s.ttsProvider === "kokoro" && (
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.kokoroVoice")}</span>
+            <select
+              className="w-full rounded-[5px] border border-edge bg-panel-2 px-2.5 py-2 text-xs text-ink-soft focus:border-accent focus:outline-none"
+              value={s.kokoroVoice}
+              onChange={(e) => s.setKokoroVoice(e.target.value as KokoroVoice)}
+            >
+              {KOKORO_VOICES.map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {s.ttsProvider === "kokoro" && (
+          <label className="col-span-2 block">
+            <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.kokoroServerUrl")}</span>
+            <input
+              type="url"
+              className="w-full rounded-[5px] border border-edge bg-panel-2 px-2.5 py-2 text-xs text-ink-soft focus:border-accent focus:outline-none"
+              placeholder={t("engineer.kokoroServerUrlPlaceholder")}
+              value={s.kokoroServerUrl}
+              onChange={(e) => s.setKokoroServerUrl(e.target.value)}
+            />
+            <span className="mt-1 block text-[10px] text-ink-dim">{t("engineer.kokoroServerUrlHint")}</span>
+          </label>
+        )}
+      </div>
+      {s.ttsProvider === "kokoro" && s.kokoroAvailable !== null && !s.kokoroAvailable && (
+        <p className="rounded-md border border-warn/40 bg-warn/10 p-2 text-[11px] text-warn">
+          {t("engineer.kokoroUnavailable")}
+        </p>
+      )}
+
+      {s.ttsProvider === "browser" && (
       <label className="block">
         <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.voice")}</span>
         <select
@@ -212,6 +264,7 @@ export function RaceEngineerPanel({
           ))}
         </select>
       </label>
+      )}
 
       <div className="grid grid-cols-3 gap-2">
         <Slider
@@ -481,6 +534,19 @@ function StatusRows() {
         }
         ok={s.serverStatus?.active ?? false}
       />
+      {s.ttsProvider === "kokoro" && (
+        <Row
+          k={t("engineer.status.kokoro")}
+          v={
+            s.kokoroAvailable === null
+              ? t("engineer.check.unknown")
+              : s.kokoroAvailable
+                ? t("engineer.check.connected")
+                : t("engineer.check.offline")
+          }
+          ok={s.kokoroAvailable ?? false}
+        />
+      )}
       <Row k={t("engineer.status.queued")} v={String(s.queue.length)} />
       {s.verbosity === "coach" && (
         <Row

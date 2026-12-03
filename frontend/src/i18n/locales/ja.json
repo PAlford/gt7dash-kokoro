@@ -2409,5 +2409,14 @@
   "welcome.done.lanOff": "接続できるのはこのパソコンだけです。スマホやタブレットは 設定 › スマホアプリ からいつでも許可できます。",
   "welcome.done.bookmark": "このダッシュボードのアドレス（ブックマークしておくと便利です）：",
   "welcome.done.closeAnyTime": "このページを閉じても記録は止まりません。",
-  "welcome.done.open": "ダッシュボードを開く"
+  "welcome.done.open": "ダッシュボードを開く",
+  "engineer.ttsProvider": "TTSプロバイダ",
+  "engineer.ttsProviderBrowser": "ブラウザ",
+  "engineer.ttsProviderKokoro": "Kokoro（ローカル）",
+  "engineer.kokoroVoice": "Kokoroボイス",
+  "engineer.kokoroUnavailable": "Kokoroコンテナに接続できません — 音声は再生されません。ローカルコンテナを確認するか、ブラウザに戻してください。",
+  "engineer.status.kokoro": "Kokoro",
+  "engineer.kokoroServerUrl": "KokoroサーバーURL",
+  "engineer.kokoroServerUrlPlaceholder": "http://127.0.0.1:8880",
+  "engineer.kokoroServerUrlHint": "コンテナのアドレス — 他のデバイスからもアクセスする場合はLAN IPを使ってください。"
 }

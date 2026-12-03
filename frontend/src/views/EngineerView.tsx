@@ -13,11 +13,12 @@ import { useLanguage, useT } from "@/i18n";
 import { calloutExample, CALLOUT_CATALOG } from "@/lib/calloutCatalog";
 import { formatAge, voiceState, type VoiceState } from "@/lib/engineerState";
 import { onVoicesChanged } from "@/lib/speech";
+import { KOKORO_VOICES, type KokoroVoice } from "@/lib/kokoro";
 import { CALLOUT_CATEGORIES, VERBOSITY_CATEGORIES, type CalloutCategory, type Verbosity } from "@/lib/types";
 import { STALE_AFTER_MS } from "@/lib/useLiveFrame";
 import { useNow } from "@/lib/useNow";
 import { useVoiceClient } from "@/lib/useVoiceClient";
-import { clientId, spokenLanguage, useCalloutWording, useEngineer } from "@/store/engineer";
+import { clientId, probeKokoro, spokenLanguage, useCalloutWording, useEngineer } from "@/store/engineer";
 import { liveFrameRef, useTelemetry } from "@/store/telemetry";
 
 const VERBOSITIES: Verbosity[] = ["minimal", "race", "coach"];
@@ -480,6 +481,9 @@ function VoicePanel() {
   const s = useEngineer();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => onVoicesChanged(setVoices), []);
+  useEffect(() => {
+    if (s.ttsProvider === "kokoro") void probeKokoro();
+  }, [s.ttsProvider]);
   const language = spokenLanguage(s.calloutLanguage, ui);
   const options = voiceOptions(voices, language, s.voiceURI);
 
@@ -490,13 +494,61 @@ function VoicePanel() {
       </div>
       <div className="rule" />
       <div className="flex flex-col gap-3 px-4 py-3.5">
-        {s.supported && voices.length === 0 && (
+        {s.ttsProvider === "browser" && s.supported && voices.length === 0 && (
           <p className="rounded-md border border-warn/40 bg-warn/10 p-2 text-[11px] text-warn">
             {t("engineer.noVoices")}
           </p>
         )}
         <CalloutLanguageRow />
         <VoiceLanguageNotice voices={voices} language={language} />
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.ttsProvider")}</span>
+          <select
+            aria-label={t("engineer.ttsProvider")}
+            className="w-full rounded-[5px] border border-edge bg-panel-2 px-2.5 py-2 text-xs text-ink-soft focus:border-accent focus:outline-none"
+            value={s.ttsProvider}
+            onChange={(e) => s.setTtsProvider(e.target.value as "browser" | "kokoro")}
+          >
+            <option value="browser">{t("engineer.ttsProviderBrowser")}</option>
+            <option value="kokoro">{t("engineer.ttsProviderKokoro")}</option>
+          </select>
+        </label>
+        {s.ttsProvider === "kokoro" && (
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.kokoroVoice")}</span>
+            <select
+              aria-label={t("engineer.kokoroVoice")}
+              className="w-full rounded-[5px] border border-edge bg-panel-2 px-2.5 py-2 text-xs text-ink-soft focus:border-accent focus:outline-none"
+              value={s.kokoroVoice}
+              onChange={(e) => s.setKokoroVoice(e.target.value as KokoroVoice)}
+            >
+              {KOKORO_VOICES.map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {s.ttsProvider === "kokoro" && (
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] text-ink-dim">{t("engineer.kokoroServerUrl")}</span>
+            <input
+              type="url"
+              aria-label={t("engineer.kokoroServerUrl")}
+              className="w-full rounded-[5px] border border-edge bg-panel-2 px-2.5 py-2 text-xs text-ink-soft focus:border-accent focus:outline-none"
+              placeholder={t("engineer.kokoroServerUrlPlaceholder")}
+              value={s.kokoroServerUrl}
+              onChange={(e) => s.setKokoroServerUrl(e.target.value)}
+            />
+            <span className="mt-1 block text-[10px] text-ink-dim">{t("engineer.kokoroServerUrlHint")}</span>
+          </label>
+        )}
+        {s.ttsProvider === "kokoro" && s.kokoroAvailable !== null && !s.kokoroAvailable && (
+          <p className="rounded-md border border-warn/40 bg-warn/10 p-2 text-[11px] text-warn">
+            {t("engineer.kokoroUnavailable")}
+          </p>
+        )}
+        {s.ttsProvider === "browser" && (
+        <>
         {/* Native select, not ui/Select: the on-device/network split needs
             optgroups. A network-backed voice accepts speak() and can then
             never start, which surfaces only as "no response from the speech
@@ -522,6 +574,8 @@ function VoicePanel() {
             </optgroup>
           ))}
         </select>
+        </>
+        )}
 
         <div className="grid grid-cols-3 gap-3.5">
           <Slider

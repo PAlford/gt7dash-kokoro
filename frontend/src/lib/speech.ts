@@ -147,6 +147,8 @@ export interface QueueHooks {
    * the device's translation of it. Without this, the server's English.
    */
   word?: (callout: VoiceCallout) => { text: string; lang: string };
+  /** Optional per-callout voice override (used by the Kokoro path). */
+  voiceFor?: (callout: VoiceCallout) => string | undefined;
   onAck: (calloutId: string, status: CalloutAckStatus, reason?: string) => void;
   onSpeaking: (callout: VoiceCallout | null) => void;
   onQueue: (queue: QueuedCallout[]) => void;

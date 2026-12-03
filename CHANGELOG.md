@@ -5,6 +5,20 @@ Notable changes to GT7 Datalogger. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Self-hosted Kokoro voice engine for the Race Engineer (GT7Dash-Kokoro fork).**
+  A second, non-browser voice path alongside the browser's built-in
+  `speechSynthesis`, served by the official
+  [`ghcr.io/remsky/kokoro-fastapi-gpu`](https://github.com/remsky/kokoro-fastapi-gpu)
+  image. Pick **Kokoro (local)** in the Race Engineer panel (or `/engineer`), choose a
+  voice (`bf_emma` default), and set the per-device container URL (default
+  `http://127.0.0.1:8880`; wins over the build-time `VITE_KOKORO_URL`). The browser
+  pings `/health` to show a reachability warning when the container is down, and the
+  enable/test/replay paths all branch on the selected provider. The browser remains
+  the default and is unchanged. See [docs/kokoro/README.md](docs/kokoro/README.md)
+  and [docs/kokoro/INSTALL.md](docs/kokoro/INSTALL.md).
+
 ### Changed
 
 - **Tire temps are readable on a stream and from the driver's seat.** The tire widget

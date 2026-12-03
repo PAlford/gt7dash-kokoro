@@ -2492,5 +2492,14 @@
   "welcome.done.lanOff": "Only this computer can connect. Let a phone or tablet in any time from Settings › Phone app.",
   "welcome.done.bookmark": "This dashboard's address, worth a bookmark:",
   "welcome.done.closeAnyTime": "Closing this page doesn't stop recording.",
-  "welcome.done.open": "Open the dashboard"
+  "welcome.done.open": "Open the dashboard",
+  "engineer.ttsProvider": "TTS provider",
+  "engineer.ttsProviderBrowser": "Browser",
+  "engineer.ttsProviderKokoro": "Kokoro (local)",
+  "engineer.kokoroVoice": "Kokoro voice",
+  "engineer.kokoroUnavailable": "Kokoro container unreachable — voice will not play. Check the local container or switch back to Browser.",
+  "engineer.status.kokoro": "Kokoro",
+  "engineer.kokoroServerUrl": "Kokoro server URL",
+  "engineer.kokoroServerUrlPlaceholder": "http://127.0.0.1:8880",
+  "engineer.kokoroServerUrlHint": "Container address — use the LAN IP if other devices should reach it."
 }

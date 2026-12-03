@@ -3,6 +3,10 @@
 # on a multi-arch build this runs once natively instead of again under emulation.
 FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /build
+# Kokoro backend URL, baked into the static frontend build (not read at runtime).
+# Pass with --build-arg VITE_KOKORO_URL=http://<host>:8880
+ARG VITE_KOKORO_URL=""
+ENV VITE_KOKORO_URL=$VITE_KOKORO_URL
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY frontend/ ./

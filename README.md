@@ -1,4 +1,11 @@
-# GT7 Datalogger
+# GT7 Datalogger — Kokoro fork (GT7Dash-Kokoro)
+
+> **Fork of [GT7 Datalogger](https://github.com/jbhoorasingh/gt7-datalogger)** by
+> [u/Rfc6878](https://www.reddit.com/user/Rfc6878/), adding a self-hosted
+> **Kokoro** voice provider for the Race Engineer callouts.
+> See [docs/kokoro/README.md](docs/kokoro/README.md) and
+> [docs/kokoro/INSTALL.md](docs/kokoro/INSTALL.md).
+
 
 [![Release](https://img.shields.io/github/v/release/jbhoorasingh/gt7-datalogger?label=release)](https://github.com/jbhoorasingh/gt7-datalogger/releases/latest)
 [![CI](https://github.com/jbhoorasingh/gt7-datalogger/actions/workflows/ci.yml/badge.svg)](https://github.com/jbhoorasingh/gt7-datalogger/actions/workflows/ci.yml)
@@ -231,7 +238,9 @@ sponsored by Sony Interactive Entertainment or Polyphony Digital.
   device, or TTS package needed on the Pi or server. Opt-in per device, one active
   speaker at a time, with verbosity modes and per-category toggles. Spoken and
   captioned in English, Spanish, Brazilian Portuguese or Japanese, each worded in its
-  own language rather than translated from the English sentence.
+  own language rather than translated from the English sentence. **This fork adds a**
+  **self-hosted Kokoro engine** as a second, non-browser voice path — pick it in the
+  Race Engineer panel; configure the container address per device in the same panel.
 - **Webhook / Discord notifications** — personal bests, session summaries, overtakes,
   positions lost, and off-road excursions posted to any webhook URL (Discord URLs get
   a rich embed, others plain JSON), each event individually toggleable.
@@ -539,6 +548,24 @@ newer channels are simply absent and the charts skip them.
   the stream, or the packet format changed after a game update.
 - **No laps recorded** — laps are only recorded while the car is on track and not paused;
   the first (out) lap completes when you cross the start line.
+
+## Kokoro voice engine (this fork)
+
+This fork adds a second voice engine to the Race Engineer alongside the browser's
+built-in `speechSynthesis`: **self-hosted Kokoro** via the
+[`ghcr.io/remsky/kokoro-fastapi-gpu`](https://github.com/remsky/kokoro-fastapi-gpu)
+image (official Kokoro authors; not affiliated with Sony or Polyphony Digital).
+
+- Browser voice path is unchanged and remains the default.
+- Pick **Kokoro (local)** in the Race Engineer panel (or `/engineer`), choose a voice
+  (`bf_emma` default) and the per-device container URL (default
+  `http://127.0.0.1:8880`). The container is reached directly from the browser, so the
+  address is whatever the browser can resolve: `127.0.0.1` for same-host, or the host's
+  LAN IP for remote devices.
+- Build-time override via `--build-arg VITE_KOKORO_URL=http://<host-ip>:8880` (or the
+  same env var before `npm run build`); the per-device field wins at runtime.
+- Details and full install/run instructions: [docs/kokoro/README.md](docs/kokoro/README.md)
+  and [docs/kokoro/INSTALL.md](docs/kokoro/INSTALL.md).
 
 ## Related projects
 

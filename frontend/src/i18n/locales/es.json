@@ -2492,5 +2492,14 @@
   "welcome.done.lanOff": "Solo este ordenador puede conectarse. Deja entrar a un teléfono o tableta cuando quieras desde Ajustes › App del teléfono.",
   "welcome.done.bookmark": "La dirección de este panel, para guardarla en marcadores:",
   "welcome.done.closeAnyTime": "Cerrar esta página no detiene la grabación.",
-  "welcome.done.open": "Abrir el panel"
+  "welcome.done.open": "Abrir el panel",
+  "engineer.ttsProvider": "Proveedor de voz",
+  "engineer.ttsProviderBrowser": "Navegador",
+  "engineer.ttsProviderKokoro": "Kokoro (local)",
+  "engineer.kokoroVoice": "Voz de Kokoro",
+  "engineer.kokoroUnavailable": "Contenedor de Kokoro inalcanzable — la voz no sonará. Revisa el contenedor o vuelve a Navegador.",
+  "engineer.status.kokoro": "Kokoro",
+  "engineer.kokoroServerUrl": "URL del servidor Kokoro",
+  "engineer.kokoroServerUrlPlaceholder": "http://127.0.0.1:8880",
+  "engineer.kokoroServerUrlHint": "Dirección del contenedor — usa la IP LAN si otros dispositivos deben llegar."
 }

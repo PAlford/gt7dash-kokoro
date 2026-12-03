@@ -20,6 +20,8 @@ import {
   type QueuedCallout,
   type SpeechOptions,
 } from "@/lib/speech";
+import { DEFAULT_KOKORO_VOICE, pingKokoro, setKokoroUrlResolver } from "@/lib/kokoro";
+import { KokoroQueue, speakKokoroTest } from "@/lib/kokoroQueue";
 import {
   CALLOUT_CATEGORIES,
   VERBOSITY_CATEGORIES,
@@ -101,6 +103,15 @@ interface EngineerState {
   muteWhenHidden: boolean;
   /** Whether this device wants the speaker role when it connects. */
   wantsSpeaker: boolean;
+  /** TTS engine for callouts this device speaks with. */
+  ttsProvider: "browser" | "kokoro";
+  /** Kokoro voice selected on this device. */
+  kokoroVoice: string;
+  /** Per-device override of the Kokoro container address (empty = build-time default). */
+  kokoroServerUrl: string;
+
+  /** Runtime reachability of the Kokoro container; null until first ping. */
+  kokoroAvailable: boolean | null;
 
   // --- runtime (not persisted) ---
   /**
@@ -130,6 +141,10 @@ interface EngineerState {
 
   setEnabled: (on: boolean) => void;
   setVoice: (voiceURI: string) => void;
+  setTtsProvider: (provider: "browser" | "kokoro") => void;
+  setKokoroVoice: (voice: string) => void;
+  setKokoroServerUrl: (url: string) => void;
+  setKokoroAvailable: (available: boolean | null) => void;
   setCalloutLanguage: (language: CalloutLanguage) => void;
   setAudio: (patch: Partial<Pick<EngineerState, "volume" | "rate" | "pitch">>) => void;
   setVerbosity: (v: Verbosity) => void;
@@ -197,26 +212,42 @@ function sayEnabled(s: EngineerState): { text: string; lang: string } {
   return speakableWording(enabledPhrase(currentLanguage(s)), enabledPhrase("en").text, getVoices());
 }
 
-/** The single queue instance, reachable from the disconnect path. */
-let voiceQueue: VoiceQueue | null = null;
+setKokoroUrlResolver(() => useEngineer.getState().kokoroServerUrl || undefined);
+
+/** Probe the Kokoro container and cache the result for the panel. */
+export async function probeKokoro(): Promise<boolean> {
+  const explicit = useEngineer.getState().kokoroServerUrl?.trim();
+  const ok = await pingKokoro(explicit || undefined);
+  useEngineer.getState().setKokoroAvailable(ok);
+  return ok;
+}
+
+/** The two queue instances; the active one is chosen per device. */
+let browserQueue: VoiceQueue | null = null;
+let kokoroQueue: KokoroQueue | null = null;
 
 export function clearVoiceQueue(): void {
-  voiceQueue?.clear();
+  browserQueue?.clear();
+  kokoroQueue?.clear();
+}
+
+function activeQueue(): VoiceQueue | KokoroQueue {
+  return useEngineer.getState().ttsProvider === "kokoro" ? kokoroQueue! : browserQueue!;
 }
 
 export const useEngineer = create<EngineerState>()(
   persist(
     (set, get) => {
-      const queue = new VoiceQueue({
+      const queueHooks = {
         enabled: () => get().enabled && get().audioReady,
         activeSpeaker: () => get().isActiveSpeaker(),
-        categoryEnabled: (c) =>
+        categoryEnabled: (c: CalloutCategory) =>
           get().categories.includes(c) &&
           VERBOSITY_CATEGORIES[get().verbosity].includes(c),
         muted: () => get().muteWhenHidden && document.hidden,
         options: () => speechOptions(get()),
-        word: (callout) => sayCallout(get(), callout),
-        onAck: (calloutId, status, reason) => {
+        word: (callout: VoiceCallout) => sayCallout(get(), callout),
+        onAck: (calloutId: string, status: CalloutAckStatus, reason?: string) => {
           sendWs({
             type: "voice_callout_ack",
             data: {
@@ -249,18 +280,22 @@ export const useEngineer = create<EngineerState>()(
             };
           });
         },
-        onSpeaking: (callout) => set({ speaking: callout }),
-        onQueue: (items) => set({ queue: items }),
+        onSpeaking: (callout: VoiceCallout | null) => set({ speaking: callout }),
+        onQueue: (items: QueuedCallout[]) => set({ queue: items }),
         onSpeechStarted: () =>
           set((st) => ({
             speechError: null,
             audioReady: true,
             spokenCount: st.spokenCount + 1,
           })),
-        onSpeechFailure: (reason) =>
+        onSpeechFailure: (reason: string) =>
           set((st) => ({ speechError: reason, failedCount: st.failedCount + 1 })),
+      };
+      browserQueue = new VoiceQueue(queueHooks);
+      kokoroQueue = new KokoroQueue({
+        ...queueHooks,
+        voiceFor: () => get().kokoroVoice || DEFAULT_KOKORO_VOICE,
       });
-      voiceQueue = queue;
 
       return {
         enabled: false,
@@ -274,7 +309,11 @@ export const useEngineer = create<EngineerState>()(
         captions: true,
         muteWhenHidden: false,
         wantsSpeaker: true,
+        ttsProvider: "browser",
+        kokoroVoice: DEFAULT_KOKORO_VOICE,
+        kokoroServerUrl: "",
 
+        kokoroAvailable: null,
         audioReady: false,
         supported: speechSupported(),
         page: null,
@@ -293,13 +332,31 @@ export const useEngineer = create<EngineerState>()(
         setEnabled: (on) => {
           set({ enabled: on });
           if (!on) {
-            queue.clear();
+            activeQueue().clear();
             set({ audioReady: false });
             get().releaseSpeaker();
           }
           get().sendCapabilities();
         },
         setVoice: (voiceURI) => set({ voiceURI }),
+        setTtsProvider: (ttsProvider) => {
+          set({ ttsProvider });
+          // Switching engines: drop anything queued/speaking in the other
+          // engine. Clearing both is cheap and avoids a stale utterance
+          // outliving the switch.
+          browserQueue?.clear();
+          kokoroQueue?.clear();
+          if (ttsProvider === "kokoro") void probeKokoro();
+          get().sendCapabilities();
+        },
+        setKokoroVoice: (kokoroVoice) => {
+          set({ kokoroVoice });
+        },
+        setKokoroServerUrl: (kokoroServerUrl) => {
+          set({ kokoroServerUrl: kokoroServerUrl.trim() });
+          if (useEngineer.getState().ttsProvider === "kokoro") void probeKokoro();
+        },
+        setKokoroAvailable: (kokoroAvailable) => set({ kokoroAvailable }),
         setCalloutLanguage: (calloutLanguage) => set({ calloutLanguage }),
         setAudio: (patch) => set(patch),
         setVerbosity: (verbosity) => set({ verbosity }),
@@ -319,30 +376,49 @@ export const useEngineer = create<EngineerState>()(
         },
         releaseSpeaker: () => {
           set({ wantsSpeaker: false });
-          queue.clear();
+          activeQueue().clear();
           sendWs({ type: "release_voice_output", data: { client_id: clientId() } });
         },
 
         testVoice: () => {
           set({ speechError: null });
-          queue.resetFailures();
+          activeQueue().resetFailures();
           const said = sayEnabled(get());
-          speakTest(said.text, { ...speechOptions(get()), lang: said.lang }, {
-            onStart: () => set({ speechError: null, audioReady: true }),
-            onError: (reason) => set({ speechError: reason }),
-          });
+          if (get().ttsProvider === "kokoro") {
+            void speakKokoroTest(said.text, get().kokoroVoice, get().rate, {
+              onStart: () => set({ speechError: null, audioReady: true }),
+              onError: (reason) => set({ speechError: reason, kokoroAvailable: false }),
+            });
+          } else {
+            speakTest(said.text, { ...speechOptions(get()), lang: said.lang }, {
+              onStart: () => set({ speechError: null, audioReady: true }),
+              onError: (reason) => set({ speechError: reason }),
+            });
+          }
         },
 
         replay: (callout) => {
           const said = sayCallout(get(), callout);
-          speakTest(said.text, { ...speechOptions(get()), lang: said.lang }, {
-            onError: (reason) => set({ speechError: reason }),
-          });
+          if (get().ttsProvider === "kokoro") {
+            void speakKokoroTest(said.text, get().kokoroVoice, get().rate, {
+              onError: (reason) => set({ speechError: reason }),
+            });
+          } else {
+            speakTest(said.text, { ...speechOptions(get()), lang: said.lang }, {
+              onError: (reason) => set({ speechError: reason }),
+            });
+          }
         },
 
         enableVoice: async () => {
-          const supported = speechSupported();
+          const provider = get().ttsProvider;
+          const supported = provider === "kokoro" ? true : speechSupported();
           set({ supported, enabled: true });
+          if (provider === "kokoro" && get().kokoroAvailable === false) {
+            set({ speechError: "Kokoro container is unreachable", audioReady: false });
+            get().sendCapabilities();
+            return;
+          }
           if (supported) {
             // The test utterance is also the browser's audio unlock, so it has
             // to happen inside the click, not after an await. Whether it is
@@ -350,18 +426,31 @@ export const useEngineer = create<EngineerState>()(
             // then "ready" would be a guess, and a wrong one is what makes a
             // silent setup impossible to diagnose.
             set({ speechError: null, audioReady: true });
-            queue.resetFailures();
+            activeQueue().resetFailures();
             const said = sayEnabled(get());
-            speakTest(said.text, { ...speechOptions(get()), lang: said.lang }, {
-              onStart: () => {
-                set({ speechError: null });
-                get().sendCapabilities();
-              },
-              onError: (reason) => {
-                set({ speechError: reason });
-                get().sendCapabilities();
-              },
-            });
+            if (provider === "kokoro") {
+              void speakKokoroTest(said.text, get().kokoroVoice, get().rate, {
+                onStart: () => {
+                  set({ speechError: null });
+                  get().sendCapabilities();
+                },
+                onError: (reason) => {
+                  set({ speechError: reason });
+                  get().sendCapabilities();
+                },
+              });
+            } else {
+              speakTest(said.text, { ...speechOptions(get()), lang: said.lang }, {
+                onStart: () => {
+                  set({ speechError: null });
+                  get().sendCapabilities();
+                },
+                onError: (reason) => {
+                  set({ speechError: reason });
+                  get().sendCapabilities();
+                },
+              });
+            }
           }
           get().sendCapabilities();
           get().claimSpeaker();
@@ -381,7 +470,7 @@ export const useEngineer = create<EngineerState>()(
             }
             return { history, receipts, receivedCount: s.receivedCount + 1 };
           });
-          queue.enqueue(callout);
+          activeQueue().enqueue(callout);
         },
 
         applyServerStatus: (status) =>
@@ -389,7 +478,7 @@ export const useEngineer = create<EngineerState>()(
 
         setActiveClient: (id) => {
           set({ activeClientId: id });
-          if (id !== clientId()) queue.clear();
+          if (id !== clientId()) activeQueue().clear();
         },
 
         sendCapabilities: () => {
@@ -419,6 +508,9 @@ export const useEngineer = create<EngineerState>()(
       partialize: (s) => ({
         enabled: s.enabled,
         voiceURI: s.voiceURI,
+        ttsProvider: s.ttsProvider,
+        kokoroVoice: s.kokoroVoice,
+        kokoroServerUrl: s.kokoroServerUrl,
         calloutLanguage: s.calloutLanguage,
         volume: s.volume,
         rate: s.rate,
