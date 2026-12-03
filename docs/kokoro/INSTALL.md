@@ -9,12 +9,12 @@ Audience: the person running this on their own host.
 ## 1. Run the Kokoro container
 
 ```
-podman run --name kokoro-tts -d --network host \
+podman run --name kokoro-tts -d -p 8880:8880 \
   ghcr.io/remsky/kokoro-fastapi-gpu:latest
 ```
 
-`--network host` makes the container reachable on `8880` directly; port mapping
-(`-p`) is not used in host-network mode. For GPU support add
+`-p 8880:8880` publishes the HTTP port on the host (the simplest form;
+`--network host` also works and omits `-p`). For GPU support add
 `--device=nvidia.com/gpu=all` and `--security-opt=label=disable`.
 
 Verify:
@@ -24,7 +24,7 @@ curl -s http://127.0.0.1:8880/health
 # {"status":"healthy"}
 ```
 
-Docker equivalent: `docker run --name kokoro-tts -d -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu:latest`
+(`docker run` works too — same command.)
 
 ## 2. Build the dashboard image (no host Node/npm required)
 
@@ -41,7 +41,27 @@ The frontend build happens inside the image — no host Node/npm needed.
 ## 3. Start the dashboard
 
 ```
-podman run -d --name gt7-datalogger -p 8000:8000 -p 33740:33740/udp \
+podman run -d --name gt7dash-kokoro --network host \
+  -v gt7-data:/data gt7dash-kokoro:latest
+```
+
+With `--network host` the container shares the host network namespace — do NOT
+use `-p`, and open the ports on the host firewall instead:
+
+```
+sudo ufw allow 33739:33740/udp
+sudo ufw allow 8000/tcp
+```
+
+(firewalld: `sudo firewall-cmd --permanent --add-port=33739-33740/udp --add-port=8000/tcp && sudo firewall-cmd --reload`.)
+
+**Alternative (no host networking):** keep `-p` and set the PlayStation IP
+explicitly so the heartbeat is targeted instead of broadcast:
+
+```
+podman run -d --name gt7dash-kokoro \
+  -p 8000:8000 -p 33740:33740/udp \
+  -e GT7_PS_IP=<your playstation ip> \
   -v gt7-data:/data gt7dash-kokoro:latest
 ```
 

@@ -30,16 +30,16 @@ See [docs/kokoro/README.md](docs/kokoro/README.md) and
 1. **Run the Kokoro container** (self-hosted, official image):
 
    ```
-   podman run --name kokoro-tts -d --network host \
+   podman run --name kokoro-tts -d -p 8880:8880 \
      ghcr.io/remsky/kokoro-fastapi-gpu:latest
    ```
 
-   `--network host` is what makes the port reachable on 8880; there is no `-p`
-   flag because port mapping doesn't apply to host-network mode. For GPU support
-   add `--device=nvidia.com/gpu=all` and `--security-opt=label=disable`.
+   `-p 8880:8880` publishes the HTTP port to the host (this is the simplest form;
+   `--network host` also works and omits `-p`). For GPU support add
+   `--device=nvidia.com/gpu=all` and `--security-opt=label=disable`.
 
    Verify: `curl -s http://127.0.0.1:8880/health` → `{"status":"healthy"}`.
-   (`docker run` works too — drop the podman-specific flags and add `-p 8880:8880`.)
+   (`docker run` works too — same command.)
 
 2. **Clone the fork and build the dashboard image** — the frontend build runs inside
    the image (Node is the builder stage), so you only need Podman/Docker on your host,
@@ -58,21 +58,18 @@ See [docs/kokoro/README.md](docs/kokoro/README.md) and
    e.g.:
 
    ```
-   podman run -d --name gt7-datalogger -p 8000:8000 -p 33740:33740/udp \
+   podman run -d --name gt7dash-kokoro --network host \
      -v gt7-data:/data gt7dash-kokoro:latest
    ```
 
-   **Telemetry ports.** The dashboard listens on UDP 33740 and replies out UDP 33739,
-   both to the PlayStation. `-p 33740:33740/udp` forwards the inbound port, but UDP
-   port-mapping is not a broadcast medium — for auto-discovery the PS5 must be reachable
-   on the local network. If it doesn't connect, either:
+   **Why host networking?** The console heartbeat is sent as a **broadcast** when
+   `GT7_PS_IP` is unset (the default) — that is what lets the app find the PS5
+   automatically. UDP broadcast does **not** leave a rootless/bridge network, so
+   `-p 33740:33740/udp` forwards the inbound port but the heartbeat never reaches
+   the PS5. Host networking (like the Kokoro container above) is the reliable path.
 
-   - set `GT7_PS_IP=<playstation ip>` (compose/run `-e`) so the heartbeat is targeted; or
-   - run the container with `--network host` (like the Kokoro container), which is the
-     reliable option for UDP auto-discovery on Linux — with host networking you do NOT
-     use `-p` and you must open 33739/33740/udp + 8000/tcp on the host firewall.
-
-   On Linux, if your firewall runs, open the ports (e.g. ufw):
+   With `--network host` you do NOT use `-p` — the container shares the host
+   network namespace, and the host firewall must allow the ports:
 
    ```
    sudo ufw allow 33739:33740/udp
@@ -81,8 +78,17 @@ See [docs/kokoro/README.md](docs/kokoro/README.md) and
 
    firewalld equivalent:
    `sudo firewall-cmd --permanent --add-port=33739-33740/udp --add-port=8000/tcp && sudo firewall-cmd --reload`.
-   (The dashboard-only port needs 8000/tcp for phones/tablets; UDP 33740 is inbound to
-   the container, and 33739 is the heartbeat the container sends out.)
+
+   **Alternative (no host networking)** — keep `-p 8000:8000 -p 33740:33740/udp`
+   and set the PlayStation IP explicitly, so the heartbeat is targeted instead of
+   broadcast:
+
+   ```
+   podman run -d --name gt7dash-kokoro \
+     -p 8000:8000 -p 33740:33740/udp \
+     -e GT7_PS_IP=<your playstation ip> \
+     -v gt7-data:/data gt7dash-kokoro:latest
+   ```
 
    A build-time `VITE_KOKORO_URL` is baked into the frontend bundle; leave it unset
    and configure the per-device URL field in the dashboard instead (recommended —
@@ -384,7 +390,7 @@ TAG=latest  # amd64 (use a release tag like 1.0.1 on arm64)
 
 docker pull ghcr.io/jbhoorasingh/gt7-datalogger:${TAG}
 
-docker run -d --name gt7-datalogger \
+docker run -d --name gt7dash-kokoro \
   -p 8000:8000 -p 33740:33740/udp \
   -e GT7_PS_IP=<your playstation ip> \
   -v gt7-data:/data \
